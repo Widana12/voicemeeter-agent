@@ -1,0 +1,7 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "sha256": "a0276e7292e4b12f0bf6deecc40fa5110647365d182dec60ff7c15c9191f9df1",
+  "publishedAt": "2026-12-24T19:24:34Z",
+  "notes": "First release: full Voicemeeter control (inputs, outputs, FX, devices, auto search)"
+}
