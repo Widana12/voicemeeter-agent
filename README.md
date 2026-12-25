@@ -5,8 +5,8 @@ Node.js agent for **Voicemeeter** (Standard, Banana and Potato) on a Windows PC,
 | Part | Repository | What it is |
 | --- | --- | --- |
 | **VM Agent** | this repo | HTTP + auto-search server that runs on the PC and talks to `VoicemeeterRemote64.dll` |
-| **VM Remote Desktop** | [vm-remote-desktop](https://github.com/Widana12/vm-remote-desktop) | Windows tray app that runs this agent, shows the pairing code and answers auto search — no Node install needed |
-| **VM Remote** | [vm-remote-android-app](https://github.com/Widana12/vm-remote-android-app) | Android app (mixer, FX, devices) |
+| **VM Remote Desktop** | [voicemeeter-remote-desktop](https://github.com/Widana12/voicemeeter-remote-desktop) | Windows tray app that runs this agent, shows the pairing code and answers auto search — no Node install needed |
+| **VM Remote** | [voicemeeter-remote-android](https://github.com/Widana12/voicemeeter-remote-android) | Android app (mixer, FX, devices) |
 
 The agent is a single file, [server.mjs](server.mjs), with no npm dependencies (Node 24 built-ins only). All Voicemeeter reads/writes go through one long-lived PowerShell helper, [vm-helper.ps1](vm-helper.ps1), which logs in to the Voicemeeter Remote API (`VoicemeeterRemote64.dll`).
 
@@ -89,7 +89,7 @@ Parameter validation lives in `vm-helper.ps1`: each parameter has a fixed range,
 publish-apk.cmd [apk-path] ["release notes"]
 ```
 
-This copies the APK to `app/vm-remote.apk` and rewrites `app/manifest.json` (`versionCode`, `versionName`, `sha256`, `notes`, `publishedAt`) using the version from `vm-remote-android-app/app/build.gradle.kts`. The phone checks `GET /api/app/latest` and downloads from `GET /api/app/download`.
+This copies the APK to `app/vm-remote.apk` and rewrites `app/manifest.json` (`versionCode`, `versionName`, `sha256`, `notes`, `publishedAt`) using the version from the Android app's `app/build.gradle.kts` (the `voicemeeter-remote-android` repo, cloned next to this one in a folder named `vm-remote-android-app`). The phone checks `GET /api/app/latest` and downloads from `GET /api/app/download`.
 
 ## Files
 
