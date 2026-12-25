@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "sha256": "fe120362ca8c5b7e5e27e2c55322de8c8081ee90ca6d31a3784398caef18a283",
-  "publishedAt": "2026-12-25T10:02:34Z",
-  "notes": "Fix: dragging a fader no longer shows a false 'Can't reach the PC agent' error; gain sliders get a reset-to-0 dB button"
+  "versionCode": 3,
+  "versionName": "1.1.0",
+  "sha256": "71ed3e466e63d1646fde36c663d19b845d76f8ac0ca3911a82e9ea456d0b2c3d",
+  "publishedAt": "2026-12-25T10:20:14Z",
+  "notes": "New: Applications card on Inputs - every app playing into a virtual input with icon, volume fader, M mute and live green level meter (like Voicemeeter Potato's Master Section app rows)"
 }

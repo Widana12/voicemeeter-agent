@@ -12,7 +12,7 @@ const CONFIG_PATH = process.env.VM_AGENT_CONFIG || path.join(__dirname, 'config.
 const APP_DIR = path.join(__dirname, 'app');
 const APP_APK_NAME = 'vm-remote.apk';
 const VM_HELPER = path.join(__dirname, 'vm-helper.ps1');
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const DISCOVERY_PORT = Number(process.env.VM_DISCOVERY_PORT) || 8797;
 const DISCOVERY_MAGIC = 'VMREMOTE_DISCOVER_V1';
 
@@ -214,6 +214,25 @@ async function setDevice(body) {
   return { ok: true };
 }
 
+async function setAppVolume(body) {
+  const virtual = Number(body && body.virtual);
+  const pid = Number(body && body.pid);
+  if (!Number.isInteger(virtual) || virtual < 0 || virtual > 2) return { ok: false, error: 'Unknown virtual input' };
+  if (!Number.isInteger(pid) || pid <= 0) return { ok: false, error: 'Invalid app' };
+  let volumeArg = -1;
+  if (body && body.volume !== undefined) {
+    const volume = Number(body.volume);
+    if (!Number.isFinite(volume) || volume < 0 || volume > 100) return { ok: false, error: 'Volume must be between 0 and 100' };
+    volumeArg = Math.round(volume * 10) / 10;
+  }
+  let muteArg = -1;
+  if (body && body.mute !== undefined) muteArg = body.mute ? 1 : 0;
+  if (volumeArg < 0 && muteArg < 0) return { ok: false, error: 'Nothing to change' };
+  const result = await vmRequest(`W ${virtual} ${pid} ${volumeArg} ${muteArg}`);
+  if (!result || result.ok !== true) return { ok: false, error: (result && result.error) || 'Could not change the app volume' };
+  return { ok: true };
+}
+
 async function setFx(body) {
   const target = String((body && body.target) || '').toLowerCase();
   if (target !== 'reverb' && target !== 'delay') return { ok: false, error: 'Unknown FX target' };
@@ -367,6 +386,18 @@ const server = http.createServer(async (req, res) => {
       reply(200, { ok: true });
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/apps') {
+      const result = await vmRequest('V');
+      reply(result && result.ok ? 200 : 500, result || { ok: false, error: 'Could not list app volumes' });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/appvol') {
+      const body = await readJson(req);
+      const result = await setAppVolume(body);
+      if (!result.ok) { reply(400, result); return; }
+      reply(200, { ok: true });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/devices') {
       const result = await vmRequest('D');
       reply(result && result.ok ? 200 : 500, result || { ok: false, error: 'Could not list audio devices' });
@@ -391,7 +422,7 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     reply(400, { ok: false, error: String(error.message || error) });
   } finally {
-    const quiet = status < 400 && (url.pathname === '/api/state' || url.pathname === '/api/set' || url.pathname === '/api/status');
+    const quiet = status < 400 && (url.pathname === '/api/state' || url.pathname === '/api/set' || url.pathname === '/api/status' || url.pathname === '/api/apps' || url.pathname === '/api/appvol');
     if (!quiet) log(`${route} ${status} ${Date.now() - started}ms`);
   }
 });

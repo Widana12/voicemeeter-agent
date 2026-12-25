@@ -84,6 +84,321 @@ public static class VmVr {
 }
 "@
 
+# Per-application audio sessions (volume / mute / peak meter) on the Voicemeeter virtual input devices.
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class VmApps {
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+  class MMDeviceEnumeratorComObject { }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct PROPERTYKEY { public Guid fmtid; public int pid; }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct PROPVARIANT { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p1; public IntPtr p2; }
+
+  [DllImport("ole32.dll")]
+  static extern int PropVariantClear(ref PROPVARIANT pvar);
+
+  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDeviceEnumerator {
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+    [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr client);
+    [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr client);
+  }
+
+  [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDeviceCollection {
+    [PreserveSig] int GetCount(out int count);
+    [PreserveSig] int Item(int index, out IMMDevice device);
+  }
+
+  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDevice {
+    [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore store);
+    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    [PreserveSig] int GetState(out int state);
+  }
+
+  [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPropertyStore {
+    [PreserveSig] int GetCount(out int count);
+    [PreserveSig] int GetAt(int index, out PROPERTYKEY key);
+    [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+    [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+    [PreserveSig] int Commit();
+  }
+
+  [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionManager2 {
+    [PreserveSig] int GetAudioSessionControl(ref Guid audioSessionGuid, int streamFlags, out IntPtr sessionControl);
+    [PreserveSig] int GetSimpleAudioVolume(ref Guid audioSessionGuid, int streamFlags, out IntPtr audioVolume);
+    [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnum);
+    [PreserveSig] int RegisterSessionNotification(IntPtr notification);
+    [PreserveSig] int UnregisterSessionNotification(IntPtr notification);
+    [PreserveSig] int RegisterDuckNotification([MarshalAs(UnmanagedType.LPWStr)] string sessionID, IntPtr notification);
+    [PreserveSig] int UnregisterDuckNotification(IntPtr notification);
+  }
+
+  [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionEnumerator {
+    [PreserveSig] int GetCount(out int sessionCount);
+    [PreserveSig] int GetSession(int index, out IAudioSessionControl2 session);
+  }
+
+  // Flattened on purpose: IAudioSessionControl2 derives from IAudioSessionControl, and inheriting the
+  // managed interface broke the vtable slots under the RCW (AccessViolationException on GetProcessId).
+  [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionControl2 {
+    [PreserveSig] int GetState(out int state);
+    [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+    [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+    [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
+    [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+    [PreserveSig] int GetGroupingParam(out Guid groupingId);
+    [PreserveSig] int SetGroupingParam(ref Guid groupingId, ref Guid eventContext);
+    [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
+    [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
+    [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    [PreserveSig] int GetProcessId(out int pid);
+    [PreserveSig] int IsSystemSoundsSession();
+    [PreserveSig] int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
+  }
+
+  [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISimpleAudioVolume {
+    [PreserveSig] int SetMasterVolume(float level, ref Guid eventContext);
+    [PreserveSig] int GetMasterVolume(out float level);
+    [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+    [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+  }
+
+  [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioMeterInformation {
+    [PreserveSig] int GetPeakValue(out float peak);
+    [PreserveSig] int GetMeteringChannelCount(out int count);
+    [PreserveSig] int GetChannelsPeakValues(int channelCount, [Out] float[] peakValues);
+    [PreserveSig] int QueryHardwareSupport(out int mask);
+  }
+
+  public class AppSession {
+    public int virtualIndex;
+    public int pid;
+    public string name = "";
+    public string process = "";
+    public string exe = "";
+    public float volume = 1f;
+    public bool mute = false;
+    public float level = 0f;
+    public int state = 0;
+    public string icon = "";
+  }
+
+  static readonly Dictionary<string, string> descCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+  static readonly Dictionary<string, string> iconCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+  static readonly Dictionary<int, string> windowCache = new Dictionary<int, string>();
+
+  static string FriendlyName(IMMDevice dev) {
+    IPropertyStore store;
+    if (dev.OpenPropertyStore(0, out store) != 0 || store == null) return "";
+    try {
+      PROPERTYKEY key;
+      key.fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");
+      key.pid = 14;
+      PROPVARIANT pv;
+      if (store.GetValue(ref key, out pv) != 0) return "";
+      try {
+        if (pv.vt == 31 && pv.p1 != IntPtr.Zero) return Marshal.PtrToStringUni(pv.p1);
+        if (pv.vt == 8 && pv.p1 != IntPtr.Zero) return Marshal.PtrToStringBSTR(pv.p1);
+        return "";
+      } finally {
+        PropVariantClear(ref pv);
+      }
+    } finally {
+      Marshal.ReleaseComObject(store);
+    }
+  }
+
+  // Only the three Voicemeeter virtual inputs; "Voicemeeter In 1..5" are Potato's insert channels.
+  static int VirtualIndex(string friendly) {
+    string f = (friendly ?? "").TrimStart().ToLowerInvariant();
+    if (f.StartsWith("voicemeeter vaio3 input")) return 2;
+    if (f.StartsWith("voicemeeter aux input")) return 1;
+    if (f.StartsWith("voicemeeter input")) return 0;
+    return -1;
+  }
+
+  static string Describe(string exe) {
+    if (string.IsNullOrEmpty(exe)) return "";
+    string cached;
+    if (descCache.TryGetValue(exe, out cached)) return cached;
+    string d = "";
+    try { d = (FileVersionInfo.GetVersionInfo(exe).FileDescription ?? "").Trim(); } catch { }
+    descCache[exe] = d;
+    return d;
+  }
+
+  static string IconFor(string exe) {
+    if (string.IsNullOrEmpty(exe)) return "";
+    string cached;
+    if (iconCache.TryGetValue(exe, out cached)) return cached;
+    string b64 = "";
+    try {
+      using (Icon icon = Icon.ExtractAssociatedIcon(exe)) {
+        if (icon != null) {
+          using (Bitmap bmp = icon.ToBitmap())
+          using (MemoryStream ms = new MemoryStream()) {
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            b64 = Convert.ToBase64String(ms.ToArray());
+          }
+        }
+      }
+    } catch { }
+    iconCache[exe] = b64;
+    return b64;
+  }
+
+  public static List<AppSession> List() {
+    var result = new List<AppSession>();
+    var merged = new Dictionary<string, AppSession>();
+    try {
+      var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+      IMMDeviceCollection devices;
+      if (enumerator.EnumAudioEndpoints(0, 1, out devices) != 0 || devices == null) return result;
+      int count;
+      devices.GetCount(out count);
+      for (int d = 0; d < count; d++) {
+        IMMDevice dev;
+        if (devices.Item(d, out dev) != 0 || dev == null) continue;
+        int vi = VirtualIndex(FriendlyName(dev));
+        if (vi < 0) continue;
+        Guid iid = typeof(IAudioSessionManager2).GUID;
+        object obj;
+        if (dev.Activate(ref iid, 23, IntPtr.Zero, out obj) != 0 || obj == null) continue;
+        var mgr = obj as IAudioSessionManager2;
+        if (mgr == null) continue;
+        IAudioSessionEnumerator sessions;
+        if (mgr.GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
+        int sc;
+        sessions.GetCount(out sc);
+        for (int s = 0; s < sc; s++) {
+          try {
+            IAudioSessionControl2 ctl;
+            if (sessions.GetSession(s, out ctl) != 0 || ctl == null) continue;
+            int state;
+            if (ctl.GetState(out state) != 0 || state == 2) continue;
+            if (ctl.IsSystemSoundsSession() == 0) continue;
+            int pid;
+            if (ctl.GetProcessId(out pid) != 0 || pid <= 0) continue;
+            float vol = 1f;
+            bool mute = false;
+            var sav = ctl as ISimpleAudioVolume;
+            if (sav != null) { sav.GetMasterVolume(out vol); sav.GetMute(out mute); }
+            float level = 0f;
+            var meter = ctl as IAudioMeterInformation;
+            if (meter != null) { try { meter.GetPeakValue(out level); } catch { level = 0f; } }
+            string key = vi + ":" + pid;
+            AppSession existing;
+            if (merged.TryGetValue(key, out existing)) {
+              if (level > existing.level) existing.level = level;
+              if (!mute) existing.mute = false;
+              if (state == 0) existing.state = 0;
+              continue;
+            }
+            var item = new AppSession();
+            item.virtualIndex = vi;
+            item.pid = pid;
+            item.state = state;
+            item.volume = vol;
+            item.mute = mute;
+            item.level = level;
+            try {
+              Process p = Process.GetProcessById(pid);
+              item.process = p.ProcessName;
+              try { item.exe = p.MainModule.FileName ?? ""; } catch { }
+              string name = Describe(item.exe);
+              if (string.IsNullOrEmpty(name)) {
+                string win;
+                if (!windowCache.TryGetValue(pid, out win) || string.IsNullOrEmpty(win)) {
+                  try { win = p.MainWindowTitle ?? ""; } catch { win = ""; }
+                  if (!string.IsNullOrEmpty(win)) windowCache[pid] = win;
+                }
+                name = win;
+              }
+              if (string.IsNullOrEmpty(name)) name = item.process;
+              item.name = name;
+              item.icon = IconFor(item.exe);
+            } catch { }
+            if (string.IsNullOrEmpty(item.name)) item.name = "App " + pid;
+            merged[key] = item;
+            result.Add(item);
+          } catch { continue; }
+        }
+      }
+    } catch { }
+    result.Sort(delegate(AppSession a, AppSession b) {
+      int c = a.virtualIndex.CompareTo(b.virtualIndex);
+      if (c != 0) return c;
+      return string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase);
+    });
+    return result;
+  }
+
+  public static int Set(int virtualIndex, int pid, double volume01, int mute) {
+    int updated = 0;
+    try {
+      var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+      IMMDeviceCollection devices;
+      if (enumerator.EnumAudioEndpoints(0, 1, out devices) != 0 || devices == null) return 0;
+      int count;
+      devices.GetCount(out count);
+      for (int d = 0; d < count; d++) {
+        IMMDevice dev;
+        if (devices.Item(d, out dev) != 0 || dev == null) continue;
+        if (VirtualIndex(FriendlyName(dev)) != virtualIndex) continue;
+        Guid iid = typeof(IAudioSessionManager2).GUID;
+        object obj;
+        if (dev.Activate(ref iid, 23, IntPtr.Zero, out obj) != 0 || obj == null) continue;
+        var mgr = obj as IAudioSessionManager2;
+        if (mgr == null) continue;
+        IAudioSessionEnumerator sessions;
+        if (mgr.GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
+        int sc;
+        sessions.GetCount(out sc);
+        for (int s = 0; s < sc; s++) {
+          try {
+            IAudioSessionControl2 ctl;
+            if (sessions.GetSession(s, out ctl) != 0 || ctl == null) continue;
+            int spid;
+            if (ctl.GetProcessId(out spid) != 0 || spid != pid) continue;
+            var sav = ctl as ISimpleAudioVolume;
+            if (sav == null) continue;
+            Guid ctx = Guid.Empty;
+            if (volume01 >= 0) {
+              float v = (float)Math.Max(0.0, Math.Min(1.0, volume01));
+              sav.SetMasterVolume(v, ref ctx);
+            }
+            if (mute >= 0) sav.SetMute(mute != 0, ref ctx);
+            updated++;
+          } catch { continue; }
+        }
+      }
+    } catch { }
+    return updated;
+  }
+}
+"@
+
 $script:loggedIn = $false
 
 function Resolve-Vm {
@@ -320,6 +635,38 @@ function Set-TextParam([string]$name, [string]$value) {
   return @{ ok = $false; error = "Voicemeeter refused the change (code $rv)" }
 }
 
+function Get-AppList {
+  $list = @()
+  foreach ($a in [VmApps]::List()) {
+    $list += [ordered]@{
+      virtual = $a.virtualIndex
+      pid = $a.pid
+      name = $a.name
+      process = $a.process
+      exe = $a.exe
+      volume = [Math]::Round([double]$a.volume * 100, 1)
+      mute = $a.mute
+      level = [Math]::Round([double]$a.level, 3)
+      state = $a.state
+      icon = $a.icon
+    }
+  }
+  return $list
+}
+
+function Set-AppVolume([int]$virtual, [int]$appPid, [double]$volumePct, [int]$mute) {
+  if ($virtual -lt 0 -or $virtual -gt 2) { return @{ ok = $false; error = 'Unknown virtual input' } }
+  if ($appPid -le 0) { return @{ ok = $false; error = 'Invalid app' } }
+  if ($volumePct -ne -1 -and ($volumePct -lt 0 -or $volumePct -gt 100 -or [double]::IsNaN($volumePct))) {
+    return @{ ok = $false; error = 'Volume must be between 0 and 100' }
+  }
+  if ($mute -ne -1 -and $mute -ne 0 -and $mute -ne 1) { return @{ ok = $false; error = 'Invalid mute value' } }
+  $vol01 = if ($volumePct -ge 0) { $volumePct / 100.0 } else { -1.0 }
+  $n = [VmApps]::Set($virtual, $appPid, $vol01, $mute)
+  if ($n -gt 0) { return @{ ok = $true } }
+  return @{ ok = $false; error = 'That app is no longer playing audio' }
+}
+
 [Console]::Out.WriteLine('READY')
 [Console]::Out.Flush()
 
@@ -400,6 +747,26 @@ while ($true) {
             inputs = (Get-DeviceList 'input')
             outputs = (Get-DeviceList 'output')
           }
+        }
+      }
+      'V' {
+        $reply = [ordered]@{ ok = $true; apps = @(Get-AppList) }
+      }
+      'W' {
+        $tok = @()
+        if ($parts.Length -gt 2) { $tok = (($parts[2..($parts.Length - 1)]) -join ' ').Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
+        $vi = 0; $apid = 0; $volPct = -1.0; $muteV = -1
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        $okArgs = $tok.Length -ge 4
+        if ($okArgs) {
+          $okArgs = [int]::TryParse($tok[0], [ref]$vi) -and [int]::TryParse($tok[1], [ref]$apid) -and
+            [double]::TryParse($tok[2], [Globalization.NumberStyles]::Float, $inv, [ref]$volPct) -and
+            [int]::TryParse($tok[3], [ref]$muteV)
+        }
+        if (-not $okArgs) {
+          $reply = @{ ok = $false; error = 'Invalid app volume command' }
+        } else {
+          $reply = Set-AppVolume $vi $apid $volPct $muteV
         }
       }
       default {

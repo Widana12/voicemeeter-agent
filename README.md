@@ -15,6 +15,7 @@ What the phone can read and change:
 - **Input strips** (physical hardware inputs and virtual inputs): Gain (−60…+12 dB), Mute, Solo, Mono, M.C, EQ on / A-B, routing to A1–A5 and B1–B3, Comp / Gate / Denoiser amounts plus their detailed settings (Comp Gain In, Ratio, Threshold, Attack, Release, Knee, Gain Out, Make-up; Gate Threshold, Damping, Sidechain, Attack, Hold, Release; Denoiser Threshold, Bypass, Learn), EQGain1/2/3 (Bass / Med / Treble), Audibility, IntelliPan (Pan_x, Pan_y), Colour (Color_x, Color_y), FX sends (Reverb, Delay, Fx1, Fx2) and Post flags
 - **Output buses** (A1–A5, B1–B3): Gain, Limit, Mute, Mono (off / on / reverse), EQ on / A-B, bus mode (normal, amix, bmix, repeat, composite, tvmix, upmix21/41/61, centeronly, lfeonly, rearonly, leftonly, rightonly), FX returns (Reverb, Delay, Fx1, Fx2), Sel, Monitor
 - **Internal FX**: Reverb and Delay On and A/B
+- **Applications** (like Voicemeeter Potato's Master Section app rows): every app playing into a virtual input (Desktop, AUX, VAIO3) with its icon, name, volume fader, mute and live peak meter (Windows Core Audio sessions)
 - **Labels** and **audio devices** for every strip and bus (device enumeration via the Voicemeeter input/output device list)
 - **In-app updates**: publishes and serves the Android APK
 
@@ -71,10 +72,12 @@ Every `/api/*` request must send `x-vm-token: <token>` (compared in constant tim
 | GET | `/api/devices` | Voicemeeter input and output device list: `inputs[]`, `outputs[]` with `type`, `driver` (`mme`, `wdm`, `ks`, `asio`), `name`, `id` |
 | POST | `/api/device` | `{ kind: "strip"\|"bus", index, driver, name }`: change a channel's audio device (restarts Voicemeeter's audio engine briefly) |
 | POST | `/api/fx` | `{ target: "reverb"\|"delay", on?, ab? }`: internal FX on/off and A/B |
+| GET | `/api/apps` | Per-app audio sessions on the Voicemeeter virtual inputs: `apps[]` with `virtual` (0 Desktop, 1 AUX, 2 VAIO3), `pid`, `name`, `process`, `exe`, `volume` (0–100), `mute`, `level` (0–1 peak), `state`, `icon` (PNG base64) |
+| POST | `/api/appvol` | `{ virtual, pid, volume?, mute? }`: set an app's volume (0–100) and/or mute state |
 | GET | `/api/app/latest` | In-app updater manifest from `app/manifest.json` |
 | GET | `/api/app/download` | Streams `app/vm-remote.apk` for the in-app updater |
 
-Successful `/api/state`, `/api/set` and `/api/status` requests are not written to the console log (they are polled continuously); device and label changes are logged.
+Successful `/api/state`, `/api/set`, `/api/status`, `/api/apps` and `/api/appvol` requests are not written to the console log (they are polled continuously); device and label changes are logged.
 
 Parameter validation lives in `vm-helper.ps1`: each parameter has a fixed range, strip-only settings are rejected on buses and vice versa, and virtual inputs have no audio device.
 
