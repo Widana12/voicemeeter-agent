@@ -12,7 +12,7 @@ const CONFIG_PATH = process.env.VM_AGENT_CONFIG || path.join(__dirname, 'config.
 const APP_DIR = path.join(__dirname, 'app');
 const APP_APK_NAME = 'vm-remote.apk';
 const VM_HELPER = path.join(__dirname, 'vm-helper.ps1');
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const DISCOVERY_PORT = Number(process.env.VM_DISCOVERY_PORT) || 8797;
 const DISCOVERY_MAGIC = 'VMREMOTE_DISCOVER_V1';
 
