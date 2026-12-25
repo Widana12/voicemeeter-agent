@@ -207,8 +207,6 @@ public static class VmApps {
   static readonly Dictionary<string, string> descCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
   static readonly Dictionary<string, string> iconCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
   static readonly Dictionary<int, string> windowCache = new Dictionary<int, string>();
-  // "vi:pid" -> last UtcNow ticks when the app's peak meter showed sound.
-  static readonly Dictionary<string, long> lastHeard = new Dictionary<string, long>();
 
   static string FriendlyName(IMMDevice dev) {
     IPropertyStore store;
@@ -348,25 +346,6 @@ public static class VmApps {
         }
       }
     } catch { }
-    // Only apps that are actually producing sound: the session peak meter is pre-volume and
-    // pre-mute, so an app still shows while it plays even when muted or turned down, and a stream
-    // that is merely open but silent (e.g. emulators) is hidden. A short grace window keeps the
-    // row from flickering during brief silences between tracks or quiet passages.
-    long now = DateTime.UtcNow.Ticks;
-    long grace = 5 * TimeSpan.TicksPerSecond;
-    var audible = new List<AppSession>();
-    foreach (var item in result) {
-      string key = item.virtualIndex + ":" + item.pid;
-      long heard;
-      bool playing = item.state == 1 && item.level > 0.0005f;
-      if (playing) lastHeard[key] = now;
-      else if (lastHeard.TryGetValue(key, out heard) && now - heard < grace) playing = true;
-      if (playing) audible.Add(item);
-    }
-    foreach (var stale in new List<string>(lastHeard.Keys)) {
-      if (now - lastHeard[stale] > TimeSpan.TicksPerHour) lastHeard.Remove(stale);
-    }
-    result = audible;
     result.Sort(delegate(AppSession a, AppSession b) {
       int c = a.virtualIndex.CompareTo(b.virtualIndex);
       if (c != 0) return c;
