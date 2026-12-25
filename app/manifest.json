@@ -1,7 +1,7 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "sha256": "a0276e7292e4b12f0bf6deecc40fa5110647365d182dec60ff7c15c9191f9df1",
-  "publishedAt": "2026-12-24T19:24:34Z",
-  "notes": "First release: full Voicemeeter control (inputs, outputs, FX, devices, auto search)"
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "sha256": "fe120362ca8c5b7e5e27e2c55322de8c8081ee90ca6d31a3784398caef18a283",
+  "publishedAt": "2026-12-25T10:02:34Z",
+  "notes": "Fix: dragging a fader no longer shows a false 'Can't reach the PC agent' error; gain sliders get a reset-to-0 dB button"
 }
